@@ -41,8 +41,9 @@ commit-tier tool).
 2. Register it with `@register("name")` from `agents.registry`, and pass
    the identical string as `name=` to `agents.base.build_agent_options()`
    -- that name is how every trace line, cost row, and escalation gets
-   attributed. Import it from `agents/examples/__init__.py` (or
-   `multi_agent/__init__.py`).
+   attributed. Import it from `agents/examples/__init__.py`,
+   `agents/generated/__init__.py` (agents built via `build-your-agent/`),
+   or `multi_agent/__init__.py`, whichever this new agent belongs in.
 3. Request the narrowest `mcp_server_names` and `allowed_tools` the job
    actually needs — don't default to granting a whole connector or every
    tool on it.
