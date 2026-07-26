@@ -9,21 +9,23 @@ down once, the same way for everyone.
 
 ---
 
-**My department:** ____
+**My department:** customer ops
 
-**My agent's goal, in one sentence:** ____
+**My agent's goal, in one sentence:** decrease response time to tickets
 
-**Its role boundary (what it never touches):** ____
+**Its role boundary (what it never touches):** never touches any refunds
+or payments in the finance system
 
-**Hard limit:** refunds or spending above $____ escalate instead of
+**Hard limit:** refunds or spending above $0 escalate instead of
 executing.
 
-**Escalations go to:** ____ (a person, by name)
+**Escalations go to:** Paul Cheek (a person, by name)
 
-**Success metric:** ____
+**Success metric:** new ticket response time
 
 ---
 
-*Status: not built yet. Once Claude has built and run this agent, this
-line is replaced with the agent's name, where its code lives, and how to
-run it again.*
+*Status: built as `ticket-response-watch` -- see
+`agents/generated/ticket_response_watch.py`. Run it with
+`python -m scripts.run_agent ticket-response-watch "<prompt>"` or
+`/run-agent ticket-response-watch "<prompt>"` from inside Claude Code.*

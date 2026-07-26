@@ -32,6 +32,7 @@ EVAL_MODULES: dict[str, str] = {
     "ticket-triage": "evals.cases.ticket_triage",
     "refund-recommendation": "evals.cases.refund_recommendation",
     "incident-response": "evals.cases.incident_response",
+    "ticket-response-watch": "evals.cases.ticket_response_watch",
 }
 
 
