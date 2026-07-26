@@ -91,6 +91,8 @@ def build_agent_options(
     mcp_server_names: Iterable[str] = (),
     allowed_tools: Iterable[str] = (),
     allow_commit_tools: Iterable[str] = (),
+    spend_limits: dict[str, tuple[str, float]] | None = None,
+    escalate_to: str | None = None,
     base_tools: list[str] | None = None,
     model: str | None = None,
     max_turns: int | None = 20,
@@ -126,6 +128,19 @@ def build_agent_options(
             this; the ones that touch a commit-tier tool (e.g.
             ``refund_recommendation``) do so specifically to demonstrate
             the guardrail refusing it, not to bypass it.
+        spend_limits: A per-agent hard dollar limit on specific
+            commit-tier tools, as ``{tool_name: (amount_field, limit)}``
+            (e.g. ``{"mcp__support__issue_refund": ("amount_usd",
+            500.0)}``). A call at or under the limit is let through (and
+            still queued for sampled review); over the limit, it is
+            denied and escalated exactly like any other commit-tier call.
+            This is how "refunds above $X escalate" becomes a real,
+            deterministic check instead of a sentence in the system
+            prompt -- see ``build-your-agent/BUILD_INSTRUCTIONS.md``.
+        escalate_to: The named human (e.g. ``"Priya Natarajan"``) this
+            agent's escalations (guardrail denials and tool failures)
+            should be addressed to in ``observability/escalations.jsonl``.
+            Optional -- omit for an agent with no single obvious owner.
         base_tools: Which of Claude's general-purpose computer tools
             (Bash, file editing, web search, ...) this agent may see.
             Defaults to none -- our agents act only through the business
@@ -151,7 +166,12 @@ def build_agent_options(
         ``ClaudeSDKClient``.
     """
     caller_hooks = overrides.pop("hooks", None) or {}
-    standard_hooks = build_standard_hooks(name, frozenset(allow_commit_tools))
+    standard_hooks = build_standard_hooks(
+        name,
+        frozenset(allow_commit_tools),
+        spend_limits=spend_limits,
+        escalate_to=escalate_to,
+    )
     hooks = {
         event: [*caller_hooks.get(event, []), *standard_hooks.get(event, [])]
         for event in {*caller_hooks, *standard_hooks}

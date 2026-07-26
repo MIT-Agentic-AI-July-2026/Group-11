@@ -74,6 +74,10 @@ write our own agents in code.
 ## What's in this repository
 
 ```
+build-your-agent/               Fill in 6 blanks, get a real running agent -- no code required
+  CLAUDE.md                       Your agent's role definition, with blanks
+  BUILD_INSTRUCTIONS.md           What Claude does with your answers (for Claude, not you)
+  README.md                       The exact prompt to paste, and what you'll get back
 SCAFFOLDING.md                 The full glossary: six layers, loop, action tiers, hooks, oversight
 CONCEPT_INDEX.md               Exactly which file demonstrates which concept, agent by agent
 config/mcp_servers.py          Our 7 MCP connectors (the phone directory), in one place
@@ -85,6 +89,7 @@ agents/examples/                Single-agent examples
   social_listening.py            Out of the loop -- reads The Breeze, read-only
   ticket_triage.py               On the loop -- triages tickets, writes tags, uses task memory
   refund_recommendation.py       In the loop -- deliberately trips the commit-tier guardrail
+agents/generated/                Agents built by walking through build-your-agent/ -- empty until you do
 multi_agent/                   Multi-agent team examples
   incident_response.py           A lead agent delegating to two specialist sub-agents
 observability/                 Trace, cost ledger, escalation queue, sampled-review queue
@@ -139,6 +144,14 @@ regardless of what an agent's instructions say — see
 a control. `agents/examples/refund_recommendation.py` is built specifically
 so you can watch that denial happen against a live run.
 
+For a Commit-tier action with a genuine dollar threshold ("refunds above
+$X escalate, at or under it go through"), `build_agent_options()` takes a
+`spend_limits` argument that wires a real number into that same hook,
+plus `escalate_to` to name who a denial goes to in
+`observability/escalations.jsonl` — see `agents/base.py`'s docstring, or
+just use [`build-your-agent/`](build-your-agent/), which asks for both as
+plain questions and wires them in for you.
+
 ## Quickstart
 
 1. **Install Python 3.10 or newer**, if you don't already have it.
@@ -169,6 +182,19 @@ it took and roughly what it cost. That cost is also permanently logged --
 see [Observability: trace, cost, evals](#observability-trace-cost-evals)
 below.
 
+## Build your own agent (no coding required)
+
+If you want your own agent for your own department and don't want to
+touch any Python, use **[`build-your-agent/`](build-your-agent/)**
+instead of the developer path below. Open this repo in Claude Code with
+that folder as your working directory, paste one prompt with six blanks
+filled in (your department, your agent's goal, what it must never touch,
+your dollar hard limit, who escalations go to, your success metric), and
+Claude builds a real, registered, eval-covered agent from your answers —
+then runs it live and shows you a tool-confirmed report before you've
+written a line of code. See `build-your-agent/README.md` for the exact
+prompt to copy.
+
 ## Running an agent from inside Claude Code
 
 If you're working in this repo through Claude Code (the web app, the
@@ -188,6 +214,10 @@ token/dollar total from `observability/costs.jsonl` (optionally for just
 one agent: `/agent-costs ticket-triage`).
 
 ## Adding a new single agent
+
+For six blanks and no code, use [`build-your-agent/`](build-your-agent/)
+instead (see above). This section is the manual, developer path — for
+anything build-your-agent's six questions can't capture.
 
 Copy **`templates/agent_skeleton.py`** — a blank version organized by the
 six scaffolding layers (Model, Context, Tools, Control, Guardrails,

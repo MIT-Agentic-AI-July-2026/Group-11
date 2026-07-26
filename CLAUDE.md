@@ -25,6 +25,16 @@ Orchestration" course sessions. Use that vocabulary consistently:
 
 ## Adding a new agent
 
+For a business user who just wants a working agent for their own
+department, point them at `build-your-agent/` instead of this section --
+it's a six-blank prompt (see `build-your-agent/README.md`) that a live
+Claude session turns into everything steps 1-6 below describe, plus a
+live run to prove it works, following the recipe in
+`build-your-agent/BUILD_INSTRUCTIONS.md`. What follows here is the manual
+version of the same steps, for anything that flow's six questions can't
+capture (a multi-agent team, task/organizational memory, more than one
+commit-tier tool).
+
 1. Copy `templates/agent_skeleton.py` (single agent) or
    `templates/multi_agent_skeleton.py` (team) -- or an existing file in
    `agents/examples/`, whichever's oversight level is closest.
@@ -43,7 +53,11 @@ Orchestration" course sessions. Use that vocabulary consistently:
    `allowed_tools` or the system prompt — that hook is the source of
    truth, not a list to keep in sync by hand. Before giving an agent a
    `write` or `commit`-tier tool, fill out
-   `templates/AGENT_SPEC.template.md`.
+   `templates/AGENT_SPEC.template.md`. If the rule is a genuine dollar
+   threshold ("above $X escalate, at or under it proceed"), pass
+   `build_agent_options(spend_limits=..., escalate_to=...)` instead of
+   writing that threshold into the system prompt — see the docstring in
+   `agents/base.py`.
 5. **Add an eval suite** under `evals/cases/<name>.py` (copy an existing
    one) and register it in `scripts/run_evals.py`'s `EVAL_MODULES` dict
    — every agent in this repo ships with one. Running it costs real

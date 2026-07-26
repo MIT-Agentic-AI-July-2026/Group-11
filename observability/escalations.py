@@ -11,6 +11,11 @@ Two things land here automatically, for every agent, via the hooks in
     reviewable question instead of a silent failure.
   - a tool call that failed outright (`PostToolUseFailure`).
 
+Pass ``escalate_to`` (a person's name) when an agent's spec names one --
+see ``build_agent_options(escalate_to=...)`` in ``agents/base.py`` -- so
+Rung 4 is a named human in the log itself, not just in a paragraph
+somewhere else.
+
 `observability/escalations.jsonl` is runtime data (see .gitignore) --
 read it directly, or build a small script that turns each row into
 whatever your team actually uses for a queue (an email, a ticket, a
@@ -33,6 +38,7 @@ def log_escalation(
     tool_name: str,
     reason: str,
     question: str | None = None,
+    escalate_to: str | None = None,
 ) -> None:
     row = {
         "ts": datetime.now(timezone.utc).isoformat(),
@@ -41,6 +47,7 @@ def log_escalation(
         "tool_name": tool_name,
         "reason": reason,
         "question": question,
+        "escalate_to": escalate_to,
         "status": "pending",
     }
     ESCALATIONS_PATH.parent.mkdir(parents=True, exist_ok=True)

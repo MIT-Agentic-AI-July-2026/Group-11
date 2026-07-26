@@ -27,6 +27,14 @@ regulated decisions: in the loop. Write-tier actions at volume, mature
 workflows with good telemetry: on the loop. Read-tier and fully
 reversible steps: out of the loop is fine.
 
+**If the rule is a dollar threshold** ("refunds above $X escalate"),
+don't just write the number in this table — wire it into
+`build_agent_options(spend_limits={tool: (amount_field, X)},
+escalate_to="named person")`. That makes the number in this row the same
+number the code actually checks, instead of two copies that can drift.
+See `agents/base.py`'s docstring, or `build-your-agent/` if you'd rather
+answer plain questions than edit code.
+
 ## Where the hooks go
 
 Ask your vendor which lifecycle points they expose. If the answer is

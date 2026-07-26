@@ -18,6 +18,7 @@ import asyncio
 import importlib
 
 import agents.examples  # noqa: F401  (registers every example agent)
+import agents.generated  # noqa: F401  (registers agents built via build-your-agent/)
 import multi_agent  # noqa: F401  (registers every example team)
 from agents.registry import AGENTS
 from evals.framework import run_suite

@@ -17,6 +17,7 @@ import argparse
 import asyncio
 
 import agents.examples  # noqa: F401  (importing registers every example agent)
+import agents.generated  # noqa: F401  (registers agents built via build-your-agent/)
 import multi_agent  # noqa: F401  (importing registers every example team)
 from agents.base import run_and_print
 from agents.registry import AGENTS

@@ -27,7 +27,9 @@ what each concept *means*; this file is the map from concept to code.
 | **OBSERVABILITY — trace** | `observability/tracing.py` → `observability/traces/<agent>__<session_id>.jsonl` |
 | **OBSERVABILITY — cost** | `observability/costs.py` → `observability/costs.jsonl`; read with `python -m scripts.show_costs` |
 | **OBSERVABILITY — eval suite** | `evals/framework.py` + `evals/cases/*.py`; run with `python -m scripts.run_evals` |
-| **Escalation ladder, Rung 4 (Escalate)** | `observability/escalations.py` → `observability/escalations.jsonl`, written automatically on a guardrail denial or a tool failure |
+| **Escalation ladder, Rung 4 (Escalate)** | `observability/escalations.py` → `observability/escalations.jsonl`, written automatically on a guardrail denial or a tool failure. `escalate_to` (a `build_agent_options()` param) names the human it's addressed to. |
+| **A numbered rule, not a prompt sentence** (a real dollar hard limit) | `build_agent_options(spend_limits=...)` → `observability/hooks.py`'s `pre_tool_use` -- a commit-tier call at/under the limit passes (and is queued for sampled review); over it, denied and escalated by name |
+| **Self-service agent build (6 blanks -> a running agent)** | `build-your-agent/CLAUDE.md` (the blanks), `build-your-agent/BUILD_INSTRUCTIONS.md` (the recipe Claude follows), `agents/generated/` (where the result lands) |
 | **Oversight: out of the loop** | `agents/examples/account_briefing.py`, `agents/examples/social_listening.py` |
 | **Oversight: on the loop** | `agents/examples/ticket_triage.py` + `observability/review_queue.py` → `observability/write_actions_for_review.jsonl` |
 | **Oversight: in the loop** | `agents/examples/refund_recommendation.py` |
@@ -42,6 +44,9 @@ what each concept *means*; this file is the map from concept to code.
 | **One-page agent spec (Action/Tier/Hook/Rule/Escalation/Never)** | `templates/AGENT_SPEC.template.md` |
 
 ## Running it yourself
+
+Want your own agent instead of one of these five? See
+[`build-your-agent/`](build-your-agent/) -- six blanks, no code.
 
 ```
 python -m scripts.run_agent --list

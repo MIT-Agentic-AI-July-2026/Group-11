@@ -92,6 +92,18 @@ Before you add a Write or Commit-tier tool to a new agent, fill out
 from the workshop, asking for the hook, the numbered rule, the oversight
 level, and the escalation path for that action.
 
+When that numbered rule is a genuine dollar threshold — "refunds above
+$X escalate, at or under it proceed" — write the number into
+`build_agent_options(spend_limits={tool: (amount_field, limit)},
+escalate_to="...")` rather than into the system prompt. The check runs in
+the same `pre_tool_use` hook as the categorical Commit-tier deny: under
+the limit, the call goes through (still queued for sampled review); over
+it, denied and escalated to the named person in
+`observability/escalations.jsonl`, exactly the way the four-places table
+above says a rule should be enforced. `build-your-agent/` asks for this
+threshold and that name as two of its six blanks and wires both in for
+you.
+
 ## Guardrails: four places to enforce a rule
 
 Only one of them is trustworthy.
@@ -232,3 +244,13 @@ else.
 See **[CONCEPT_INDEX.md](CONCEPT_INDEX.md)** for the full table: which
 agent demonstrates which oversight level, which memory tier, and exactly
 where in the code each hook, guardrail, and eval lives.
+
+## Build your own agent from this glossary
+
+**[`build-your-agent/`](build-your-agent/)** turns six plain-language
+answers (department, goal, boundary, dollar hard limit, escalation
+contact, success metric) into a real agent built the way this document
+describes: graded tools, the `pre_tool_use` guardrail (with a real
+number wired in if there's a dollar limit), an eval suite, and a trace
+you can read afterward. `build-your-agent/BUILD_INSTRUCTIONS.md` is the
+recipe; it does nothing this glossary doesn't already name.
