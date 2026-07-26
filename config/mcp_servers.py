@@ -6,7 +6,7 @@ one of these tools, it's really sending a request down that phone line and
 getting an answer back.
 
 TEMPLATE NOTE: the URLs below are placeholders. Before running any agent,
-replace YOUR_GROUP_ID with the group ID your instructor assigned you (and
+replace group-0011 with the group ID your instructor assigned you (and
 the host below if you were given a different one). None of them need a
 username, password, token, or OAuth login — if one of them ever asks you
 for credentials, stop and ask the instructor for help before going further.
@@ -33,19 +33,19 @@ SERVER_INFO: dict[str, tuple[str, str]] = {
 }
 
 # Short name -> connection config. Kept as literal, verbatim URLs (including
-# the /YOUR_GROUP_ID path) rather than built up from pieces, so there is no
+# the /group-0011 path) rather than built up from pieces, so there is no
 # risk of a typo sneaking in through string formatting.
 #
-# TEMPLATE NOTE: replace YOUR_GROUP_ID (and the host, if different) with
+# TEMPLATE NOTE: replace group-0011 (and the host, if different) with
 # the values your instructor gave you before running any agent.
 MCP_SERVERS: dict[str, McpHttpServerConfig] = {
-    "crm": {"type": "http", "url": "https://parade.paulcheek.com/mcp/crm/YOUR_GROUP_ID"},
-    "erp": {"type": "http", "url": "https://parade.paulcheek.com/mcp/erp/YOUR_GROUP_ID"},
-    "support": {"type": "http", "url": "https://parade.paulcheek.com/mcp/support/YOUR_GROUP_ID"},
-    "mail": {"type": "http", "url": "https://parade.paulcheek.com/mcp/comms/YOUR_GROUP_ID"},
-    "social": {"type": "http", "url": "https://parade.paulcheek.com/mcp/social/YOUR_GROUP_ID"},
-    "finance": {"type": "http", "url": "https://parade.paulcheek.com/mcp/finance/YOUR_GROUP_ID"},
-    "graph": {"type": "http", "url": "https://parade.paulcheek.com/mcp/gary/YOUR_GROUP_ID"},
+    "crm": {"type": "http", "url": "https://parade.paulcheek.com/mcp/crm/group-0011"},
+    "erp": {"type": "http", "url": "https://parade.paulcheek.com/mcp/erp/group-0011"},
+    "support": {"type": "http", "url": "https://parade.paulcheek.com/mcp/support/group-0011"},
+    "mail": {"type": "http", "url": "https://parade.paulcheek.com/mcp/comms/group-0011"},
+    "social": {"type": "http", "url": "https://parade.paulcheek.com/mcp/social/group-0011"},
+    "finance": {"type": "http", "url": "https://parade.paulcheek.com/mcp/finance/group-0011"},
+    "graph": {"type": "http", "url": "https://parade.paulcheek.com/mcp/gary/group-0011"},
 }
 
 
