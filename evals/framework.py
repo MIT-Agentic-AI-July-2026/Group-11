@@ -30,12 +30,13 @@ from dataclasses import dataclass, field
 from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
+    ClaudeSDKClient,
     ResultMessage,
     TextBlock,
     ToolUseBlock,
-    query,
 )
 
+from agents.base import wait_for_mcp_servers
 from observability.costs import record_cost
 
 
@@ -73,16 +74,24 @@ async def run_case(
     cost_usd: float | None = None
 
     options = build_options()
-    async for message in query(prompt=case.prompt, options=options):
-        if isinstance(message, AssistantMessage):
-            for block in message.content:
-                if isinstance(block, ToolUseBlock):
-                    tools_called.append(block.name)
-                elif isinstance(block, TextBlock):
-                    final_text_parts.append(block.text)
-        elif isinstance(message, ResultMessage):
-            record_cost(agent_name, message)
-            cost_usd = message.total_cost_usd
+    async with ClaudeSDKClient(options=options) as client:
+        # See agents/base.py::wait_for_mcp_servers -- without this, a
+        # slow-to-connect HTTP MCP server can hand the model an empty
+        # tool list on the first turn, and it fakes a tool call as text
+        # instead of actually calling it, which reads here as the agent
+        # having failed a case it never got a fair chance at.
+        await wait_for_mcp_servers(client)
+        await client.query(case.prompt)
+        async for message in client.receive_response():
+            if isinstance(message, AssistantMessage):
+                for block in message.content:
+                    if isinstance(block, ToolUseBlock):
+                        tools_called.append(block.name)
+                    elif isinstance(block, TextBlock):
+                        final_text_parts.append(block.text)
+            elif isinstance(message, ResultMessage):
+                record_cost(agent_name, message)
+                cost_usd = message.total_cost_usd
 
     final_text = "\n".join(final_text_parts)
     failures: list[str] = []

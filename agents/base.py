@@ -34,7 +34,9 @@ for a finished example) and run it through `run_and_print()` (or
 
 from __future__ import annotations
 
+import asyncio
 import os
+import time
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -43,10 +45,10 @@ from claude_agent_sdk import (
     AgentDefinition,
     AssistantMessage,
     ClaudeAgentOptions,
+    ClaudeSDKClient,
     ResultMessage,
     TextBlock,
     ToolUseBlock,
-    query,
 )
 from dotenv import load_dotenv
 
@@ -198,11 +200,46 @@ def build_agent_options(
 
 
 # --------------------------------------------------------------------------
+# CONTROL layer: wait out the MCP handshake before the first turn.
+#
+# Our MCP servers are HTTP connectors (see config/mcp_servers.py), and
+# connecting one takes longer than firing off a stdio subprocess. The
+# one-shot `query()` helper sends the first prompt immediately on
+# connect, before the CLI's `system/init` message necessarily reflects
+# a server that has finished connecting -- so the model can get handed
+# an empty tool list and, having no real tool to call, narrate a fake
+# one as plain text instead (e.g. printing `get_queue_stats()` instead
+# of actually invoking it). Waiting for every configured server to
+# leave "pending" before sending the prompt closes that race.
+# --------------------------------------------------------------------------
+
+
+async def wait_for_mcp_servers(
+    client: ClaudeSDKClient, *, timeout: float = 30.0, poll_interval: float = 0.2
+) -> None:
+    """Block until every configured MCP server reaches a terminal status.
+
+    Terminal here means anything other than "pending" (connected, failed,
+    needs-auth, disabled) -- we don't require success, just that the CLI
+    is done trying, so a genuinely broken server doesn't hang a run past
+    ``timeout``. Call this right after ``client.connect()`` and before
+    the first ``client.query(...)``.
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        status = await client.get_mcp_status()
+        servers = status.get("mcpServers", [])
+        if all(server.get("status") != "pending" for server in servers):
+            return
+        await asyncio.sleep(poll_interval)
+
+
+# --------------------------------------------------------------------------
 # OBSERVABILITY layer: the trace and the cost ledger, for a single run.
 #
 # The per-tool-call trace and the sampled-review / escalation queues are
 # written by the hooks in observability/hooks.py, on every event, whether
-# you call run_and_print() or drive query() yourself (e.g. from
+# you call run_and_print() or drive a client yourself (e.g. from
 # evals/framework.py). This function additionally prints that trace live
 # to the terminal, and is the one place that logs the finished run's
 # token cost -- see observability/costs.py.
@@ -217,14 +254,17 @@ async def run_and_print(name: str, options: ClaudeAgentOptions, prompt: str) -> 
     for this same agent -- it's how the cost row gets attributed to the
     right agent in ``observability/costs.jsonl``.
     """
-    async for message in query(prompt=prompt, options=options):
-        if isinstance(message, AssistantMessage):
-            for block in message.content:
-                if isinstance(block, TextBlock):
-                    print(block.text)
-                elif isinstance(block, ToolUseBlock):
-                    print(f"  [using tool: {block.name}]")
-        elif isinstance(message, ResultMessage):
-            record_cost(name, message)
-            cost = f"${message.total_cost_usd:.4f}" if message.total_cost_usd else "n/a"
-            print(f"\n(turns: {message.num_turns}, cost: {cost})")
+    async with ClaudeSDKClient(options=options) as client:
+        await wait_for_mcp_servers(client)
+        await client.query(prompt)
+        async for message in client.receive_response():
+            if isinstance(message, AssistantMessage):
+                for block in message.content:
+                    if isinstance(block, TextBlock):
+                        print(block.text)
+                    elif isinstance(block, ToolUseBlock):
+                        print(f"  [using tool: {block.name}]")
+            elif isinstance(message, ResultMessage):
+                record_cost(name, message)
+                cost = f"${message.total_cost_usd:.4f}" if message.total_cost_usd else "n/a"
+                print(f"\n(turns: {message.num_turns}, cost: {cost})")
