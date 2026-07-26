@@ -1,8 +1,10 @@
-# Group 15 — Parade Week Agents
+# Parade Week Agents
 
-This repository is where our group builds AI "agents" that can log into
-our simulated business systems, look things up, and take action on our
-behalf during the Parade Week simulation.
+This repository is where your group builds AI "agents" that can log into
+your simulated business systems, look things up, and take action on your
+behalf during the Parade Week simulation. Before running anything, fill
+in your group's MCP server ID in `config/mcp_servers.py` (see the
+TEMPLATE NOTE at the top of that file).
 
 It's built to match the framing from the "Anatomy of an AI Agent" and
 "AI Agent Scaffolding & Orchestration" sessions, on purpose — the same

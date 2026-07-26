@@ -9,5 +9,3 @@ writing the file directly. Import each new file below so it registers
 when this package is imported (see scripts/run_agent.py and
 scripts/run_evals.py).
 """
-
-from . import ticket_response_watch  # noqa: F401  (on the loop)

@@ -13,7 +13,6 @@ what each concept *means*; this file is the map from concept to code.
 | `ticket-triage` | **On the loop** | Task memory (`memory/task/ticket-triage.json`) | Read + Write | Never triggered directly; every Write call is queued for sampled review |
 | `refund-recommendation` | **In the loop** | none | Read + Write + Commit (attempted) | **Triggered on every run** — `issue_refund` is denied, logged as an escalation, and the agent falls back to a human-addressed note |
 | `incident-response` (multi-agent) | Investigator: out of the loop. Comms-draft: draft reviewed by a human before send | none | Read (investigator) + Draft (comms-draft) | Never triggered — neither sub-agent has a commit-tier tool |
-| `ticket-response-watch` (generated) | **On the loop** | none | Read + Write | Never triggered directly — no commit-tier tool granted at all (role boundary excludes refunds); every Write call is queued for sampled review |
 
 ## Concept -> file
 
