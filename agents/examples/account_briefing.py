@@ -2,17 +2,24 @@
 
 Given a company or Float Club member name, this agent looks them up in
 the CRM, checks for any support tickets, and pulls anything Gary recorded
-about them, then writes a short plain-English briefing.
+about them, then writes a short briefing.
 
-It cannot send email, issue refunds, or post anything publicly -- it's
-handed only read-only tools (see ``allowed_tools`` below), so there's
-nothing risky it could do even if it tried.
+Every tool this agent can reach is READ-tier (see
+``config/action_tiers.py``) -- reversible, nothing to undo. That is a
+deliberate choice, not a limitation of the SDK: the account-briefing job
+never needed a DRAFT, WRITE, or COMMIT-tier tool, so it doesn't have one.
+Even if it did, the commit-tier guardrail in ``agents/base.py`` would
+still refuse anything graded "commit" on its own.
 
-Use this file as the template for your own single agent:
+Use this file as the starting point for your own single agent -- or, for
+a blank fill-in-the-blank version organized by the six scaffolding
+layers, copy ``templates/agent_skeleton.py`` instead. To adapt this one:
   1. Copy it to a new file in this folder.
-  2. Change SYSTEM_PROMPT to describe the new agent's job.
+  2. Change SYSTEM_PROMPT to describe the new agent's job (the CONTEXT
+     layer).
   3. Change mcp_server_names / allowed_tools to the connectors and
-     specific tools it actually needs.
+     specific tools it actually needs (the TOOLS layer) -- grade each one
+     in config/action_tiers.py first if it isn't graded yet.
   4. Change the name in @register(...) to something unique.
   5. Add `from . import your_new_file` to agents/examples/__init__.py.
 """
@@ -47,6 +54,7 @@ def build():
         system_prompt=SYSTEM_PROMPT,
         mcp_server_names=("crm", "support", "graph"),
         allowed_tools=[
+            # All READ-tier. See config/action_tiers.py.
             "mcp__crm__search_accounts",
             "mcp__crm__get_account",
             "mcp__crm__search_members",
