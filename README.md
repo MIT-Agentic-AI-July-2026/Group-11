@@ -64,7 +64,8 @@ their reports. See `multi_agent/incident_response.py`.
 For the full glossary — the six layers of scaffolding, both phrasings of
 the loop, the action tiers, guardrails, hooks, oversight design, and when
 one agent should become many — see **[SCAFFOLDING.md](SCAFFOLDING.md)**.
-That file is this repo's version of the reference deck.
+That file is this repo's version of the reference deck. For exactly
+which file demonstrates which concept, see **[CONCEPT_INDEX.md](CONCEPT_INDEX.md)**.
 
 We're building on Anthropic's **Claude Agent SDK**, which is the same
 technology behind Claude Code, packaged as a Python library so we can
@@ -73,22 +74,32 @@ write our own agents in code.
 ## What's in this repository
 
 ```
-SCAFFOLDING.md                The full glossary: six layers, loop, action tiers, hooks, oversight
-config/mcp_servers.py         Our 7 MCP connectors (the phone directory), in one place
-config/action_tiers.py        Every tool on those 7 servers, graded read / draft / write / commit
-agents/base.py                Shared setup every agent uses (API key, tool wiring, the commit-tier guardrail)
-agents/registry.py            A simple lookup table so any script can find any agent by name
-agents/examples/               Single-agent examples -- start here
-  account_briefing.py           Reads CRM + support + Gary's notes, writes a short briefing (read-only)
-multi_agent/                  Multi-agent team examples
-  incident_response.py          A lead agent delegating to two specialist sub-agents
-templates/                    Skeletons to copy when you build your own
-  agent_skeleton.py             Fill-in-the-blank single agent, organized by the six layers
-  multi_agent_skeleton.py        Fill-in-the-blank multi-agent team, with the four tests built in
-  AGENT_SPEC.template.md         The one-page spec worksheet: grade actions, name hooks, write escalation rungs
-scripts/run_agent.py          Command-line tool to run any agent by name
-requirements.txt              Python packages this project needs
-.env.example                  Template for your local API key (never commit the real one)
+SCAFFOLDING.md                 The full glossary: six layers, loop, action tiers, hooks, oversight
+CONCEPT_INDEX.md               Exactly which file demonstrates which concept, agent by agent
+config/mcp_servers.py          Our 7 MCP connectors (the phone directory), in one place
+config/action_tiers.py         Every tool on those 7 servers, graded read / draft / write / commit
+agents/base.py                 Shared setup every agent uses (API key, tool wiring, guardrails, hooks)
+agents/registry.py             A simple lookup table so any script can find any agent by name
+agents/examples/                Single-agent examples
+  account_briefing.py            Out of the loop -- reads CRM + support + Gary's notes, read-only
+  social_listening.py            Out of the loop -- reads The Breeze, read-only
+  ticket_triage.py               On the loop -- triages tickets, writes tags, uses task memory
+  refund_recommendation.py       In the loop -- deliberately trips the commit-tier guardrail
+multi_agent/                   Multi-agent team examples
+  incident_response.py           A lead agent delegating to two specialist sub-agents
+observability/                 Trace, cost ledger, escalation queue, sampled-review queue
+memory/                        Task memory (per-agent, reviewed) and organizational memory (shared)
+evals/                         Eval framework + one case file per agent (evals/cases/)
+templates/                     Skeletons to copy when you build your own
+  agent_skeleton.py               Fill-in-the-blank single agent, organized by the six layers
+  multi_agent_skeleton.py         Fill-in-the-blank multi-agent team, with the four tests built in
+  AGENT_SPEC.template.md          The one-page spec worksheet: grade actions, name hooks, write escalation rungs
+scripts/run_agent.py           Command-line tool to run any agent by name
+scripts/run_evals.py           Run one or every agent's eval suite
+scripts/show_costs.py          Print the token/dollar cost every run has incurred
+.claude/commands/               Slash commands: /run-agent and /agent-costs, from inside Claude Code
+requirements.txt                Python packages this project needs
+.env.example                    Template for your local API key (never commit the real one)
 ```
 
 ## Our 7 MCP connectors
@@ -117,15 +128,16 @@ how hard it is to undo:
 |---|---|---|
 | Read | Reversible. Let the agent run. | `search_accounts`, `get_ticket` |
 | Draft | Reversible until sent. A human approves the send. | `draft_email` |
-| Write | Needs an audit trail and a defined undo path. | `log_account_note` |
+| Write | Needs an audit trail and a defined undo path. | `log_account_note`, `add_internal_note` |
 | Commit | Human approval or a hard rule. Never inferred from a prompt. | `issue_refund`, `post_official`, `approve_and_send` |
 
-Both example agents in this repo are built entirely from Read and
-Draft-tier tools. And it's not just a promise in a prompt: `agents/base.py`
-installs a real code-level guardrail (a "pre-tool-call hook," in the
-session's language) that refuses any Commit-tier tool call outright,
-regardless of what an agent's instructions say. A sentence in a prompt is
-a suggestion. This is a control.
+It's not just a promise in a prompt: every agent gets a real code-level
+guardrail (a "pre-tool-call hook," in the session's language) wired in by
+`agents/base.py` that refuses any Commit-tier tool call outright,
+regardless of what an agent's instructions say — see
+`observability/hooks.py`. A sentence in a prompt is a suggestion. This is
+a control. `agents/examples/refund_recommendation.py` is built specifically
+so you can watch that denial happen against a live run.
 
 ## Quickstart
 
@@ -148,17 +160,41 @@ a suggestion. This is a control.
    python -m scripts.run_agent account-briefing "Float Club member Jane Doe"
    ```
 
+   From inside Claude Code itself, the same thing is a slash command --
+   see the next section.
+
 You'll see the agent's reasoning stream by, a note every time it uses a
 tool (calls one of our connectors), and a short summary of how many turns
-it took and roughly what it cost.
+it took and roughly what it cost. That cost is also permanently logged --
+see [Observability: trace, cost, evals](#observability-trace-cost-evals)
+below.
+
+## Running an agent from inside Claude Code
+
+If you're working in this repo through Claude Code (the web app, the
+desktop app, or the CLI), you don't need to type a raw terminal command.
+Two slash commands are set up under `.claude/commands/`:
+
+```
+/run-agent account-briefing "Give me a briefing on the AutoPlex Collective account"
+/agent-costs
+```
+
+`/run-agent` runs the agent and shows you its full output right in the
+chat -- the same tool-use notes and cost line you'd see from the
+terminal. Run it with no arguments and Claude will list the available
+agents and ask which one you want. `/agent-costs` prints the running
+token/dollar total from `observability/costs.jsonl` (optionally for just
+one agent: `/agent-costs ticket-triage`).
 
 ## Adding a new single agent
 
 Copy **`templates/agent_skeleton.py`** — a blank version organized by the
 six scaffolding layers (Model, Context, Tools, Control, Guardrails,
-Observability), with a `TODO` for each one. Or copy
-`agents/examples/account_briefing.py` if you'd rather start from a
-finished example. Either way:
+Observability), with a `TODO` for each one. Or copy one of the finished
+examples in `agents/examples/` — pick whichever one's oversight level
+(out of / on / in the loop; see below) is closest to your new agent's
+job. Either way:
 
 1. **Grade every tool you add** in `config/action_tiers.py` first, if it
    isn't graded yet — read, draft, write, or commit.
@@ -168,7 +204,14 @@ finished example. Either way:
    (`allowed_tools`) it needs — only what the job requires.
 4. Add one import line to `agents/examples/__init__.py` so your new agent
    gets picked up automatically, and give it a unique name in its
-   `@register("your-agent-name")` line.
+   `@register("your-agent-name")` line *and* its `NAME`/`name=` argument
+   — keep those identical.
+5. **Add an eval suite** under `evals/cases/` (copy an existing file) and
+   register it in `scripts/run_evals.py`'s `EVAL_MODULES`. Every agent in
+   this repo ships with one — see
+   [Observability: trace, cost, evals](#observability-trace-cost-evals).
+6. Add a row to `CONCEPT_INDEX.md` describing its oversight level and
+   whether it uses task or organizational memory.
 
 Before giving an agent a Write or Commit-tier tool, fill out
 **`templates/AGENT_SPEC.template.md`** — the one-page spec worksheet from
@@ -189,32 +232,82 @@ pattern is:
 - List every connector any sub-agent needs in the lead agent's
   `mcp_server_names`.
 
-Then add an import line to `multi_agent/__init__.py`, same as above. See
+Then add an import line to `multi_agent/__init__.py`, plus an eval file
+under `evals/cases/`, same as a single agent above. See
 [SCAFFOLDING.md](SCAFFOLDING.md#one-agent-or-many) for the four tests and
 the three multi-agent patterns in full.
 
+## Oversight: out of the loop, on the loop, in the loop
+
+"Pick per action tier, not per agent — the same agent can be all three
+across its own toolset." Our five example agents each lean on one
+oversight level to keep the demonstration concrete:
+
+| Oversight | What it means | Example agent |
+|---|---|---|
+| **Out of the loop** | The agent acts; nobody looks unless something breaks. Read-tier, reversible, high-volume. | `account-briefing`, `social-listening` |
+| **On the loop** | The agent acts; a human reviews samples afterward. Write-tier, at volume. | `ticket-triage` — every write it makes is auto-queued in `observability/write_actions_for_review.jsonl` |
+| **In the loop** | A human approves before anything consequential executes. | `refund-recommendation` — the commit-tier action is refused every time, and the agent hands the decision to a named human instead |
+
+## Memory: working, task, organizational
+
+| Tier | What it is | Where |
+|---|---|---|
+| **Working** | The conversation held for one run, thrown away when it ends. | Every agent gets this for free from the SDK — no code. |
+| **Task** | Learned corrections across runs of one job. Needs a review path. | `memory/task_memory.py` + `memory/task/*.json` — the review path *is* git: a note only gets added by a human editing the file and having it reviewed like any other change. `ticket-triage` is the one agent that loads this. |
+| **Organizational** | Shared policy across the whole enterprise. Read-only from an agent's side. | `memory/organizational.py` + `memory/organizational_notes.md` |
+
+## Observability: trace, cost, evals
+
+Every agent gets three things automatically, wired in by
+`agents/base.py` — you don't write any code to get them:
+
+- **Trace** — every tool call, its arguments, and its result, in order
+  and timestamped, at `observability/traces/<agent>__<session_id>.jsonl`.
+- **Cost** — one row per finished run, in tokens *and* dollars, appended
+  to `observability/costs.jsonl`. Read the running total with
+  `python -m scripts.show_costs` (or `/agent-costs` in Claude Code).
+- **Escalations / sampled review** — a commit-tier denial or a failed
+  tool call is automatically logged to `observability/escalations.jsonl`
+  with a specific question for a human; every write-tier call is queued
+  to `observability/write_actions_for_review.jsonl` for sampled review.
+
+And every agent ships with an **eval suite** — a fixed set of prompts it
+must handle correctly, checking which tools it did (and never) call:
+
+```
+python -m scripts.run_evals --list       # which agents have a suite
+python -m scripts.run_evals account-briefing
+python -m scripts.run_evals --all        # every agent -- costs real tokens
+```
+
+Each eval case is a real, billed call — its cost lands in
+`observability/costs.jsonl` exactly like any other run, so eval spend is
+never invisible.
+
 ## Safety notes (please read before giving an agent write access)
 
-Our two example agents are deliberately cautious:
-
-- `account-briefing` is **read-only** — it can only look things up.
-- `incident-response`'s sub-agents can draft an email, but are
-  explicitly told never to send it or post anything publicly — and the
-  commit-tier guardrail in `agents/base.py` would refuse those calls
-  even if they tried.
+Four of our five example agents are deliberately cautious:
+`account-briefing` and `social-listening` are read-only;
+`ticket-triage`'s only write is a reversible, audit-trailed note; and
+`incident-response`'s sub-agents can draft an email but are explicitly
+told never to send or post it. `refund-recommendation` is the one
+exception, and it's deliberate: it's built specifically to demonstrate
+the commit-tier guardrail actually refusing a real tool call, live.
 
 Every agent in this repo is also capped at a maximum number of turns
-(`max_turns` in `agents/base.py`) so a confused agent can't loop forever
-and rack up cost, and it has no access to Claude's general-purpose
-computer tools (files, terminal commands, the open web) — only to the
-specific business tools we hand it.
+(`max_turns` in each agent's `build_agent_options()` call) so a confused
+agent can't loop forever and rack up cost, and it has no access to
+Claude's general-purpose computer tools (files, terminal commands, the
+open web) — only to the specific business tools we hand it.
 
-Before you let an agent take a Commit-tier action (send an email, issue a
-refund, post publicly), fill out `templates/AGENT_SPEC.template.md` with
-your team first: what's the worst case if it does this wrong, who is the
-named human on the escalation path, and are you comfortable with that in
-a simulation? Loosening these guardrails is a deliberate decision, not a
-default.
+Before you let a *new* agent take a Commit-tier action for real (i.e.
+with `allow_commit_tools`, not just to demonstrate a denial like
+`refund-recommendation` does), fill out `templates/AGENT_SPEC.template.md`
+with your team first: what's the worst case if it does this wrong, who
+is the named human on the escalation path, and are you comfortable with
+that in a simulation? Loosening these guardrails is a deliberate
+decision, not a default.
 
 ## Troubleshooting
 
@@ -230,6 +323,8 @@ default.
 
 - **[SCAFFOLDING.md](SCAFFOLDING.md)** — the full glossary this repo is
   built from.
+- **[CONCEPT_INDEX.md](CONCEPT_INDEX.md)** — exactly which file
+  demonstrates which concept.
 - [Claude Agent SDK documentation](https://code.claude.com/docs/en/agent-sdk) —
   the library this repository is built on.
 - Ask the instructor if you ever hit an authentication error on one of

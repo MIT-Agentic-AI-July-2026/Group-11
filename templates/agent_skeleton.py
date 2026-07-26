@@ -23,12 +23,31 @@ To use this skeleton:
      isn't graded yet -- read, draft, write, or commit. Filling this out
      honestly is Exercise 1 (Diagnose) from the workshop, applied to your
      own agent instead of one of the four scenario agents.
-  4. Rename the file and the name in @register(...).
+  4. Rename the file and the name in @register(...) *and* NAME below --
+     keep them identical.
   5. Add `from . import your_new_file` to agents/examples/__init__.py.
+  6. Add an eval file under evals/cases/ (copy an existing one) and
+     register it in scripts/run_evals.py -- every agent in this repo
+     ships with an eval suite, including yours.
+  7. Fill in the "Concepts this agent demonstrates" block below once
+     you know: is it OUT of the loop, ON the loop, or does it deliberately
+     hit the guardrail so a human is IN the loop? Does it use task or
+     organizational memory, or just working memory? See CONCEPT_INDEX.md
+     for how the existing agents answer this.
 """
 
 from agents.base import build_agent_options
 from agents.registry import register
+
+NAME = "TODO-give-this-agent-a-unique-name"
+
+# Concepts this agent demonstrates (fill in, then also add a row to
+# CONCEPT_INDEX.md so it's easy to find alongside the others):
+#   OVERSIGHT      TODO: out of the loop / on the loop / in the loop -- and why
+#   MEMORY         TODO: working only, or task/organizational too?
+#   GUARDRAILS     TODO: does it ever reach for a commit-tier tool on
+#                  purpose (to demonstrate the guardrail), or does it
+#                  simply never have one?
 
 # --------------------------------------------------------------------
 # CONTEXT layer (the Senses) -- what this agent can see.
@@ -59,9 +78,10 @@ TODO: What must it NEVER do? (Read the action-tier notes below before
 """
 
 
-@register("TODO-give-this-agent-a-unique-name")
+@register(NAME)
 def build():
     return build_agent_options(
+        name=NAME,
         system_prompt=SYSTEM_PROMPT,
         # --------------------------------------------------------------
         # TOOLS layer (the Hands) -- what this agent can do.
@@ -88,11 +108,12 @@ def build():
             # TODO: e.g. "mcp__crm__search_accounts",
         ],
         # allow_commit_tools: leave this empty unless this agent's whole
-        # job is one specific, human-reviewed commit-tier action. See the
-        # guardrail comment in agents/base.py for what this bypasses and
-        # why it's kept separate from allowed_tools above -- adding a
-        # tool there is not enough on its own to unlock a commit-tier
-        # action; this is.
+        # job is one specific, human-reviewed commit-tier action. See
+        # build_agent_options()'s docstring in agents/base.py for this
+        # parameter, and the guardrail itself in observability/hooks.py
+        # (pre_tool_use) for what it bypasses -- adding a tool to
+        # allowed_tools above is not enough on its own to unlock a
+        # commit-tier action; this is.
         # allow_commit_tools=[],
         # --------------------------------------------------------------
         # CONTROL layer (the Nerves) -- the loop, and when to stop.
@@ -113,9 +134,10 @@ def build():
         # genuinely needs a different one.
         # --------------------------------------------------------------
         # model="claude-sonnet-5",
-        # GUARDRAILS (the Immune system) and OBSERVABILITY (the trace)
-        # are handled for you by build_agent_options() and
-        # run_and_print() in agents/base.py. That is the whole point of
-        # building every agent through that one function instead of
-        # constructing ClaudeAgentOptions by hand.
+        # GUARDRAILS and OBSERVABILITY (trace, cost, escalations, the
+        # sampled-review queue) are handled for you by
+        # build_agent_options() -- see observability/hooks.py -- and by
+        # run_and_print() logging cost when you run this agent. That is
+        # the whole point of building every agent through this one
+        # function instead of constructing ClaudeAgentOptions by hand.
     )

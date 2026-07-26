@@ -19,17 +19,16 @@ this repo:
 | **Brain** — the model | Pretrained reasoning. Reads, plans, decides. Weights are frozen. | `DEFAULT_MODEL` / the `model` argument in `agents/base.py` |
 | **Senses** — context in | The goal, documents/data, messages, tool results. One context window, finite attention span. | Each agent's `SYSTEM_PROMPT` plus whatever its MCP tools return at run time |
 | **Voice** — messages out | What the agent says back. | The `TextBlock` output printed by `run_and_print()` |
-| **Memory** — two stores | Working memory (fast, small, wiped after) and long-term memory (notes kept on purpose). Not in the brain — the model stores nothing. | Working: the conversation `query()` holds for one run. Long-term: none of our example agents have it yet — see below |
-| **Nerves** — the agent loop | Sense → decide → act → check. Loops until the goal is met. | The loop `query()` runs internally, bounded by `max_turns` in `agents/base.py` |
-| **Hands** — tools that act | What it can do: email/calendar, docs, code/APIs, enterprise systems. Output is finished work, not just answers. | `mcp_server_names` + `allowed_tools` in `agents/base.py`, sourced from `config/mcp_servers.py` |
-| **Gut** — tokens as fuel | What it costs to run. | The `total_cost_usd` printed by `run_and_print()` |
-| **Immune system** — the guardrails | Permissions, policies, human checkpoints, audit trail, all wrapped around an approval gate. | The commit-tier `PreToolUse` hook in `agents/base.py`, backed by `config/action_tiers.py` |
+| **Memory** — two stores | Working memory (fast, small, wiped after) and long-term memory (notes kept on purpose). Not in the brain — the model stores nothing. | Working: the conversation `query()` holds for one run. Long-term: `memory/task_memory.py` (task tier) and `memory/organizational.py` (organizational tier) — see "Context engineering" below |
+| **Nerves** — the agent loop | Sense → decide → act → check. Loops until the goal is met. | The loop `query()` runs internally, bounded by `max_turns` in each agent's `build_agent_options()` call |
+| **Hands** — tools that act | What it can do: email/calendar, docs, code/APIs, enterprise systems. Output is finished work, not just answers. | `mcp_server_names` + `allowed_tools` in each agent, sourced from `config/mcp_servers.py` |
+| **Gut** — tokens as fuel | What it costs to run. | `observability/costs.py` → `observability/costs.jsonl`, printed live by `run_and_print()` and readable any time with `python -m scripts.show_costs` |
+| **Immune system** — the guardrails | Permissions, policies, human checkpoints, audit trail, all wrapped around an approval gate. | The commit-tier `PreToolUse` hook in `observability/hooks.py`, backed by `config/action_tiers.py`; denials are logged to `observability/escalations.jsonl` |
 
-We don't have a long-term memory organ built yet — every run starts
-fresh. If an agent you're building needs to remember something across
-runs (a correction a human made, a learned preference), that's a
-deliberate addition, not a default: see "Context engineering" below for
-why it needs a review path, not just a database.
+Not every agent needs task or organizational memory — most of ours
+don't. `agents/examples/ticket_triage.py` is the one example that loads
+task memory (a human-added correction from a previous run), to keep the
+demonstration concrete instead of decorative. See CONCEPT_INDEX.md.
 
 ## The six layers of scaffolding
 
@@ -43,8 +42,8 @@ for the other five."
 | **CONTEXT** | What the model can see: retrieval, state, prior runs, system of record. | Each agent's `system_prompt` + its MCP tools |
 | **TOOLS** | What the model can do: the functions, APIs, and permissions you expose. | `mcp_server_names` / `allowed_tools`, graded in `config/action_tiers.py` |
 | **CONTROL** | The loop that decides what happens next: planning, routing, termination. | `max_turns`, and the loop `query()` runs |
-| **GUARDRAILS** | What the model is not allowed to do, enforced outside the prompt. | The commit-tier hook in `agents/base.py` — a prompt is a suggestion; this is a control |
-| **OBSERVABILITY** | Traces, evals, and audit records that let you prove behaviour after the fact. | `run_and_print()` in `agents/base.py` |
+| **GUARDRAILS** | What the model is not allowed to do, enforced outside the prompt. | The commit-tier hook in `observability/hooks.py` — a prompt is a suggestion; this is a control |
+| **OBSERVABILITY** | Traces, evals, and audit records that let you prove behaviour after the fact. | `observability/` package (trace, cost, escalations, sampled review) + `evals/` (the eval suite) |
 
 Read it bottom-up too: the top layer is the only one your vendor (in our
 case, the Claude Agent SDK) improves for you. The five below it are ours,
@@ -78,13 +77,15 @@ Grade every action an agent can take by how hard it is to undo:
 | **Commit** | Human approval or a hard rule. Never inferred from a prompt. | Move money, publish, delete |
 
 Every tool across our 7 MCP servers is graded in
-`config/action_tiers.py`. Both example agents in this repo (
-`agents/examples/account_briefing.py` and the sub-agents in
-`multi_agent/incident_response.py`) are built entirely from Read and
-Draft-tier tools. Nothing in this repo currently reaches for a Commit-tier
-tool — and if it tried to, the guardrail hook in `agents/base.py` would
-refuse it regardless of what the system prompt or `allowed_tools` said.
-That's the difference between a guardrail and a suggestion.
+`config/action_tiers.py`. Most agents in this repo (`account_briefing`,
+`social_listening`, `ticket_triage`, and the sub-agents in
+`incident_response`) are built entirely from Read/Draft/Write-tier tools
+and simply never have a Commit-tier tool available. One,
+`agents/examples/refund_recommendation.py`, deliberately includes one
+(`issue_refund`) so you can watch the guardrail hook in
+`observability/hooks.py` refuse it live, regardless of what the system
+prompt or `allowed_tools` says — that's the difference between a
+guardrail and a suggestion.
 
 Before you add a Write or Commit-tier tool to a new agent, fill out
 `templates/AGENT_SPEC.template.md` — it's the one-page spec worksheet
@@ -103,8 +104,9 @@ Only one of them is trustworthy.
 | Output | Policy, tone, disclosure, personal data, hallucinated commitments | Necessary |
 
 "If the only thing stopping the agent is a sentence in the prompt, there
-is no guardrail." The commit-tier hook in `agents/base.py` is this
-repo's Action-layer guardrail.
+is no guardrail." The commit-tier hook in `observability/hooks.py` is
+this repo's Action-layer guardrail — see it actually refuse a live call
+in `agents/examples/refund_recommendation.py`.
 
 ## Deterministic vs. probabilistic control
 
@@ -128,17 +130,18 @@ which of these six they expose. If the answer is only the first and the
 last, you cannot enforce anything." Here's what **our** vendor — the
 Claude Agent SDK — exposes today:
 
-| Reference deck's point | SDK event | In this repo |
+| Reference deck's point | SDK event | In this repo (all in `observability/hooks.py`, wired into every agent by `agents/base.py`) |
 |---|---|---|
-| Session start | *(none — closest is `UserPromptSubmit`)* | not used |
-| **Pre tool call** | **`PreToolUse`** | **the commit-tier guardrail in `agents/base.py`** |
-| Post tool call | `PostToolUse` | not used yet — this is where you'd catch hallucinated success |
-| On error | `PostToolUseFailure` | not used yet — this is where you'd force an escalation ladder |
+| Session start | *(none — closest is `UserPromptSubmit`)* | Logged to the trace as the run's first line |
+| **Pre tool call** | **`PreToolUse`** | **The commit-tier guardrail — deny + log to `observability/escalations.jsonl` — plus logging every attempt to the trace** |
+| Post tool call | `PostToolUse` | Logged to the trace; a WRITE-tier call is also queued to `observability/write_actions_for_review.jsonl` (the "on the loop" sampled-review mechanism) |
+| On error | `PostToolUseFailure` | Logged to the trace, and escalated (Rung 4) automatically |
 | Pre response | *(not exposed in this SDK version)* | |
-| Session end | *(none — closest is `Stop`)* | not used |
+| Session end | *(none — closest is `Stop`)* | Logged to the trace as the run's last line |
 
 The SDK also exposes `SubagentStart` / `SubagentStop` (relevant to
-`multi_agent/`) and `PermissionRequest`.
+`multi_agent/`) and `PermissionRequest` — not wired in here, but worth
+knowing about if you extend a multi-agent team's observability.
 
 ## Oversight design: in / on / out of the loop
 
@@ -149,6 +152,7 @@ across its own toolset.
 |---|---|---|---|
 | What happens | A human approves each action before it executes | The agent acts; a human reviews samples, exceptions, alerts | The agent acts and nobody looks unless something breaks |
 | Fits | Commit-tier actions, regulated decisions, new agents in their first weeks | Write-tier actions at volume, mature workflows with good telemetry | Read-tier actions, fully reversible steps, internal/low-stakes/high-volume |
+| Example in this repo | `agents/examples/refund_recommendation.py` | `agents/examples/ticket_triage.py` | `agents/examples/account_briefing.py`, `agents/examples/social_listening.py` |
 
 ## Error handling: agents fail like a confident junior hire
 
@@ -211,3 +215,20 @@ burdens:
 - `templates/AGENT_SPEC.template.md` — the one-page spec worksheet:
   grade every action, name every hook, fill in all five escalation
   rungs, write down what the agent may never do.
+
+## Eval suite
+
+"Eval suite: a fixed set of cases the agent must pass before any change
+to prompt, model, or tools ships. Build the eval suite before the
+agent." Every agent in this repo has one under `evals/cases/` — see
+`evals/framework.py` for what a case checks (which tools it must call,
+which it must never call, what its answer must contain) and
+`python -m scripts.run_evals --all` to run every suite. Every case is a
+real, billed run, logged to `observability/costs.jsonl` like anything
+else.
+
+## Where every concept lands, agent by agent
+
+See **[CONCEPT_INDEX.md](CONCEPT_INDEX.md)** for the full table: which
+agent demonstrates which oversight level, which memory tier, and exactly
+where in the code each hook, guardrail, and eval lives.

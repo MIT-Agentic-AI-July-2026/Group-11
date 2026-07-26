@@ -37,7 +37,7 @@ the six points from the reference deck:
 | Reference deck | Claude Agent SDK event | Notes |
 |---|---|---|
 | Session start | *(none — closest is `UserPromptSubmit`)* | Fires per user turn, not once per session |
-| Pre tool call | `PreToolUse` | The one this repo's commit-tier guardrail uses (see `agents/base.py`) |
+| Pre tool call | `PreToolUse` | The one this repo's commit-tier guardrail uses (see `observability/hooks.py`) |
 | Post tool call | `PostToolUse` | Catches hallucinated success — verify the result, don't just trust it |
 | On error | `PostToolUseFailure` | Force the escalation ladder here, not an improvised retry |
 | Pre response | *(not exposed in this SDK version)* | |

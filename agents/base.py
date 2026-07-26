@@ -4,26 +4,32 @@ Every agent we build is a MODEL wrapped in five more layers we are
 responsible for -- this file wires up all six:
 
     MODEL          Reasoning capacity. Licensed, swappable. -> `model`
-    CONTEXT         What it can see: goal, docs, messages, tool results.
-                    -> `system_prompt` + what the MCP servers return
+    CONTEXT         What it can see: goal, docs, messages, tool results,
+                    and optionally MEMORY (task/organizational tiers --
+                    see the `memory` package). -> `system_prompt`
     TOOLS           What it can do. -> `mcp_server_names`, `allowed_tools`
     CONTROL         The loop that decides what happens next, and when to
                     stop. -> `max_turns`, and the perceive/think/act loop
                     that `query()` itself runs
     GUARDRAILS      What it is not allowed to do, enforced outside the
                     prompt. -> `base_tools=[]`, least-privilege
-                    `allowed_tools`, and the commit-tier hook below
-    OBSERVABILITY   Traces and audit records. -> `run_and_print()`
+                    `allowed_tools`, and the commit-tier hook (see
+                    `observability/hooks.py`)
+    OBSERVABILITY   Trace, cost, escalations, and the sampled-review
+                    queue. -> `observability/` package, wired in below
+                    for every agent automatically
 
 In the body metaphor from the reference deck: MODEL is the Brain,
 CONTEXT is the Senses, TOOLS are the Hands, CONTROL is the Nerves,
 GUARDRAILS are the Immune system, OBSERVABILITY is the trace a doctor
-reads afterward. See SCAFFOLDING.md for the full glossary.
+reads afterward. See SCAFFOLDING.md for the full glossary, and
+CONCEPT_INDEX.md for exactly which file demonstrates which slide.
 
 If you're adding a new agent, you shouldn't need to touch this file --
 just call `build_agent_options()` from your new agent module (see
 `templates/agent_skeleton.py` to start, or `agents/examples/account_briefing.py`
-for a finished example).
+for a finished example) and run it through `run_and_print()` (or
+`evals/framework.py`, for its eval suite) so its cost gets logged.
 """
 
 from __future__ import annotations
@@ -37,7 +43,6 @@ from claude_agent_sdk import (
     AgentDefinition,
     AssistantMessage,
     ClaudeAgentOptions,
-    HookMatcher,
     ResultMessage,
     TextBlock,
     ToolUseBlock,
@@ -45,8 +50,9 @@ from claude_agent_sdk import (
 )
 from dotenv import load_dotenv
 
-from config.action_tiers import tier_of
 from config.mcp_servers import get_mcp_servers
+from observability.costs import record_cost
+from observability.hooks import build_standard_hooks
 
 # Load a local .env file if one exists (see .env.example). This never
 # overrides a value that's already set in the real environment, so it's
@@ -78,73 +84,9 @@ def _resolve_api_key() -> str:
     return key
 
 
-# --------------------------------------------------------------------------
-# GUARDRAILS layer: a deterministic, pre-tool-call control.
-#
-# "The model proposes, deterministic code disposes." A system prompt is
-# documentation, not a control -- it is the weakest of the four places to
-# enforce a rule (Input, Reasoning, Action, Output), because it can be
-# argued with, misread, or simply ignored under a strange enough input.
-# The Action layer, enforced in code outside the model, is the only one
-# that holds under pressure.
-#
-# This is that Action-layer control: a PreToolUse hook -- the single
-# highest-value hook, because it is the last thing standing between a
-# decision and the real world -- that vetoes any commit-tier tool call
-# before it happens, no matter what the system prompt says or what a bug
-# put in `allowed_tools`. Commit-tier actions (move money, publish,
-# delete, skip a safety step) need a human approval or a hard rule. They
-# are never inferred from a prompt.
-# --------------------------------------------------------------------------
-
-
-def _make_commit_tier_guardrail(allow_commit_tools: frozenset[str]):
-    async def _deny_ungraded_commit_tier_tools(
-        input_data: dict[str, Any], tool_use_id: str | None, context: Any
-    ) -> dict[str, Any]:
-        tool_name = input_data.get("tool_name", "")
-        if tool_name in allow_commit_tools:
-            return {}
-
-        # Only MCP tools are graded (mcp__<server>__<tool>); everything
-        # else (there shouldn't be anything else -- see base_tools below)
-        # passes through untouched.
-        parts = tool_name.split("__", 2)
-        if len(parts) != 3 or parts[0] != "mcp":
-            return {}
-        _, server_name, bare_tool_name = parts
-
-        tier = tier_of(server_name, bare_tool_name)
-        # Fail closed: an ungraded tool (tier is None) is treated the same
-        # as a commit-tier one -- we should never reach for a tool we
-        # haven't rated yet. Only an explicit read/draft/write grade
-        # passes through.
-        if tier in ("read", "draft", "write"):
-            return {}
-
-        return {
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "deny",
-                "permissionDecisionReason": (
-                    f"{tool_name} is graded commit-tier "
-                    "(it moves money, publishes, deletes, or is otherwise "
-                    "hard to undo -- or it hasn't been graded at all, in "
-                    "config/action_tiers.py, and is refused by default). "
-                    "Commit-tier actions need a human approval or a hard "
-                    "rule, never a model decision alone. If this agent is "
-                    "specifically designed and reviewed to take this "
-                    "action, add it to build_agent_options(..., "
-                    "allow_commit_tools=[...])."
-                ),
-            }
-        }
-
-    return _deny_ungraded_commit_tier_tools
-
-
 def build_agent_options(
     *,
+    name: str,
     system_prompt: str,
     mcp_server_names: Iterable[str] = (),
     allowed_tools: Iterable[str] = (),
@@ -158,9 +100,15 @@ def build_agent_options(
     """Build a ``ClaudeAgentOptions`` the way every agent in this repo should.
 
     Args:
+        name: This agent's registry name (the same string passed to
+            ``@register(...)``). Used to label every trace line, cost
+            row, and escalation this agent produces, so
+            ``observability/`` can always tell whose run is whose.
         system_prompt: Who this agent is and what it should (and should
             not) do. This is the CONTEXT layer -- along with whatever the
-            MCP tools return at run time.
+            MCP tools return at run time, and optionally the contents of
+            ``memory.task_memory`` / ``memory.organizational`` if this
+            agent loads them (see ``agents/examples/ticket_triage.py``).
         mcp_server_names: Short names from ``config/mcp_servers.py`` this
             agent needs (e.g. ``("crm", "support")``). Leave empty to get
             every connector this group has -- useful for a lead agent
@@ -174,10 +122,10 @@ def build_agent_options(
         allow_commit_tools: Full tool names that are allowed to bypass the
             commit-tier guardrail below, for the rare agent that is
             specifically designed and reviewed to take a commit-tier
-            action (e.g. an agent whose entire job is
-            ``mcp__mail__approve_and_send``, with a human checkpoint
-            elsewhere in its design). Empty by default -- our example
-            agents never need this.
+            action. Empty by default -- none of our example agents need
+            this; the ones that touch a commit-tier tool (e.g.
+            ``refund_recommendation``) do so specifically to demonstrate
+            the guardrail refusing it, not to bypass it.
         base_tools: Which of Claude's general-purpose computer tools
             (Bash, file editing, web search, ...) this agent may see.
             Defaults to none -- our agents act only through the business
@@ -194,17 +142,19 @@ def build_agent_options(
         **overrides: Any other ``ClaudeAgentOptions`` field, for the rare
             case a specific agent needs something this helper doesn't
             expose. Pass ``hooks=...`` here to add your own hooks
-            alongside the commit-tier guardrail (which is always kept).
+            alongside the standard ones (which are always kept) -- see
+            ``observability/hooks.py`` for what "standard" means.
 
     Returns:
         A ``ClaudeAgentOptions`` ready to pass to ``query()`` (see
-        ``run_and_print`` below) or to ``ClaudeSDKClient``.
+        ``run_and_print`` below, or ``evals/framework.py``) or to
+        ``ClaudeSDKClient``.
     """
     caller_hooks = overrides.pop("hooks", None) or {}
-    guardrail = HookMatcher(hooks=[_make_commit_tier_guardrail(frozenset(allow_commit_tools))])
+    standard_hooks = build_standard_hooks(name, frozenset(allow_commit_tools))
     hooks = {
-        **caller_hooks,
-        "PreToolUse": [*caller_hooks.get("PreToolUse", []), guardrail],
+        event: [*caller_hooks.get(event, []), *standard_hooks.get(event, [])]
+        for event in {*caller_hooks, *standard_hooks}
     }
 
     return ClaudeAgentOptions(
@@ -215,8 +165,8 @@ def build_agent_options(
         # Our example agents are also read-only or draft-only by design
         # (see each agent's system prompt and its allowed_tools) -- so
         # nothing they're allowed to call needs an interactive approval
-        # prompt on top of the commit-tier hook above, which is required
-        # anyway for a non-interactive script.
+        # prompt on top of the hooks above, which is required anyway for
+        # a non-interactive script.
         permission_mode="bypassPermissions",
         model=model or DEFAULT_MODEL,
         max_turns=max_turns,
@@ -228,17 +178,24 @@ def build_agent_options(
 
 
 # --------------------------------------------------------------------------
-# OBSERVABILITY layer: a minimal trace.
+# OBSERVABILITY layer: the trace and the cost ledger, for a single run.
+#
+# The per-tool-call trace and the sampled-review / escalation queues are
+# written by the hooks in observability/hooks.py, on every event, whether
+# you call run_and_print() or drive query() yourself (e.g. from
+# evals/framework.py). This function additionally prints that trace live
+# to the terminal, and is the one place that logs the finished run's
+# token cost -- see observability/costs.py.
 # --------------------------------------------------------------------------
 
 
-async def run_and_print(options: ClaudeAgentOptions, prompt: str) -> None:
-    """Run an agent on ``prompt`` and print what it does as it happens.
+async def run_and_print(name: str, options: ClaudeAgentOptions, prompt: str) -> None:
+    """Run an agent on ``prompt``, print what it does as it happens, and
+    log its cost.
 
-    This is the OBSERVABILITY layer in its simplest possible form: a live
-    trace of what the agent perceived, decided, and did, plus a one-line
-    summary (turns taken, cost) at the end -- "what did it actually do?"
-    answered as it happens, not reconstructed later.
+    ``name`` must match the ``name=`` passed to ``build_agent_options()``
+    for this same agent -- it's how the cost row gets attributed to the
+    right agent in ``observability/costs.jsonl``.
     """
     async for message in query(prompt=prompt, options=options):
         if isinstance(message, AssistantMessage):
@@ -248,5 +205,6 @@ async def run_and_print(options: ClaudeAgentOptions, prompt: str) -> None:
                 elif isinstance(block, ToolUseBlock):
                     print(f"  [using tool: {block.name}]")
         elif isinstance(message, ResultMessage):
+            record_cost(name, message)
             cost = f"${message.total_cost_usd:.4f}" if message.total_cost_usd else "n/a"
             print(f"\n(turns: {message.num_turns}, cost: {cost})")

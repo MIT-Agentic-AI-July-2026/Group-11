@@ -4,6 +4,11 @@ Usage:
     python -m scripts.run_agent --list
     python -m scripts.run_agent account-briefing "Float Club member Jane Doe"
     python -m scripts.run_agent incident-response "Customers on The Breeze are complaining about slow deliveries out of the Ohio plant"
+
+Every run's cost is logged to observability/costs.jsonl -- see
+`python -m scripts.show_costs` for a running total. See
+`python -m scripts.run_evals --all` to run every agent's eval suite
+instead of a one-off prompt.
 """
 
 from __future__ import annotations
@@ -43,7 +48,7 @@ def main() -> None:
         parser.error("a prompt is required unless you pass --list")
 
     options = AGENTS[args.agent]()
-    asyncio.run(run_and_print(options, args.prompt))
+    asyncio.run(run_and_print(args.agent, options, args.prompt))
 
 
 if __name__ == "__main__":

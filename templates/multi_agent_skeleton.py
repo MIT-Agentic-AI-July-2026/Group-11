@@ -49,14 +49,20 @@ To use this skeleton:
   3. Write the lead agent's system prompt: what to delegate to whom, and
      how to combine the reports.
   4. List every MCP server any sub-agent needs in mcp_server_names.
-  5. Rename the file and the name in @register(...).
+  5. Rename the file and the name in @register(...) *and* NAME below --
+     keep them identical.
   6. Add `from . import your_new_file` to multi_agent/__init__.py.
+  7. Add an eval file under evals/cases/ and register it in
+     scripts/run_evals.py -- every agent in this repo ships with an eval
+     suite, including yours.
 """
 
 from claude_agent_sdk import AgentDefinition
 
 from agents.base import build_agent_options
 from agents.registry import register
+
+NAME = "TODO-give-this-team-a-unique-name"
 
 # --------------------------------------------------------------------
 # One AgentDefinition per specialist sub-agent. Each one is its own
@@ -95,9 +101,10 @@ TODO: this sub-agent's own job description and constraints.
 )
 
 
-@register("TODO-give-this-team-a-unique-name")
+@register(NAME)
 def build():
     return build_agent_options(
+        name=NAME,
         system_prompt="""\
 TODO: You are the lead agent for ... . Given ..., you should:
 

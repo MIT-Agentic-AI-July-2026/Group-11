@@ -2,16 +2,17 @@
 
 Python project using the Claude Agent SDK (`claude-agent-sdk`) to build
 agents that call our group's 7 Parade Week MCP servers, defined once in
-`config/mcp_servers.py`. See `README.md` (non-technical explanation) and
-`SCAFFOLDING.md` (full glossary) — this repo intentionally mirrors the
+`config/mcp_servers.py`. See `README.md` (non-technical explanation),
+`SCAFFOLDING.md` (full glossary), and `CONCEPT_INDEX.md` (which file
+demonstrates which concept) — this repo intentionally mirrors the
 terminology from the "Anatomy of an AI Agent" and "AI Agent Scaffolding &
 Orchestration" course sessions. Use that vocabulary consistently:
 
 - **Six layers**: Model, Context, Tools, Control, Guardrails,
   Observability — not "prompt engineering" or "the agent framework."
 - **Body metaphor**: Brain (model), Senses (context in), Voice (messages
-  out), Memory (working / long-term), Nerves (the agent loop), Hands
-  (tools), Gut (token cost), Immune system (guardrails).
+  out), Memory (working / task / organizational), Nerves (the agent
+  loop), Hands (tools), Gut (token cost), Immune system (guardrails).
 - **Loop**: perceive → think → act, or sense → decide → act → check.
   Either phrasing is fine; both appear in `SCAFFOLDING.md`.
 - **Action tiers**: read / draft / write / commit, graded in
@@ -19,27 +20,47 @@ Orchestration" course sessions. Use that vocabulary consistently:
 - **Multi-agent roles**: "lead agent" (not "coordinator" or
   "orchestrator") delegating to "sub-agents" (not "subagents" or
   "workers") — matches the reference deck's diagram exactly.
+- **Oversight**: "out of the loop" / "on the loop" / "in the loop" — not
+  "autonomous" vs "supervised."
 
-- New single agent → copy `templates/agent_skeleton.py` (or an existing
-  file in `agents/examples/`), register it with `@register("name")` from
-  `agents.registry`, build its options with
-  `agents.base.build_agent_options()`, and import it from
-  `agents/examples/__init__.py`.
-- New multi-agent team → copy `templates/multi_agent_skeleton.py` (or
-  `multi_agent/incident_response.py`), using `claude_agent_sdk.AgentDefinition`
-  for each sub-agent and `build_agent_options(..., agents={...})` for the
-  lead agent.
-- Every agent should request the narrowest `mcp_server_names` and
-  `allowed_tools` its job actually needs — don't default to granting a
-  whole connector or every tool on it.
-- **Grade every tool** in `config/action_tiers.py` before adding it to an
-  agent's `allowed_tools`. A tool graded `"commit"` is refused at runtime
-  by the `PreToolUse` guardrail hook in `agents/base.py` regardless of
-  what's in `allowed_tools` or the system prompt — that hook is the
-  source of truth, not a list to keep in sync by hand. Before giving an
-  agent a `write` or `commit`-tier tool, fill out
-  `templates/AGENT_SPEC.template.md`.
-- API key resolution and MCP server wiring live only in `agents/base.py`
-  — don't duplicate that logic in a new agent file.
-- Run agents via `python -m scripts.run_agent <name> "<prompt>"` or
-  `--list` to see what's registered.
+## Adding a new agent
+
+1. Copy `templates/agent_skeleton.py` (single agent) or
+   `templates/multi_agent_skeleton.py` (team) -- or an existing file in
+   `agents/examples/`, whichever's oversight level is closest.
+2. Register it with `@register("name")` from `agents.registry`, and pass
+   the identical string as `name=` to `agents.base.build_agent_options()`
+   -- that name is how every trace line, cost row, and escalation gets
+   attributed. Import it from `agents/examples/__init__.py` (or
+   `multi_agent/__init__.py`).
+3. Request the narrowest `mcp_server_names` and `allowed_tools` the job
+   actually needs — don't default to granting a whole connector or every
+   tool on it.
+4. **Grade every tool** in `config/action_tiers.py` before adding it to
+   an agent's `allowed_tools`. A tool graded `"commit"` (or left
+   ungraded — fail closed) is refused at runtime by the `PreToolUse`
+   guardrail hook in `observability/hooks.py` regardless of what's in
+   `allowed_tools` or the system prompt — that hook is the source of
+   truth, not a list to keep in sync by hand. Before giving an agent a
+   `write` or `commit`-tier tool, fill out
+   `templates/AGENT_SPEC.template.md`.
+5. **Add an eval suite** under `evals/cases/<name>.py` (copy an existing
+   one) and register it in `scripts/run_evals.py`'s `EVAL_MODULES` dict
+   — every agent in this repo ships with one. Running it costs real
+   tokens, logged like any other run.
+6. Add a row to `CONCEPT_INDEX.md`: its oversight level (out of / on / in
+   the loop) and whether it uses task or organizational memory beyond
+   working memory.
+
+API key resolution, MCP server wiring, and the standard hooks
+(guardrails + trace + cost + escalations) live only in `agents/base.py`
+and `observability/hooks.py` — don't duplicate that logic in a new agent
+file.
+
+## Running agents
+
+- CLI: `python -m scripts.run_agent <name> "<prompt>"`, or `--list`.
+- From inside Claude Code: `/run-agent <name> "<prompt>"` and
+  `/agent-costs` (see `.claude/commands/`).
+- Evals: `python -m scripts.run_evals <name>` or `--all`.
+- Cost ledger: `python -m scripts.show_costs`.

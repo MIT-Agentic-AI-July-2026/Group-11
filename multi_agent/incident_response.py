@@ -30,6 +30,25 @@ The lead agent itself calls no business tool directly -- its only tool is
 "Agent" (delegation). Its whole job is to hand off to the two sub-agents
 above and turn their reports into one brief for a human to act on.
 
+Concepts this team demonstrates (see CONCEPT_INDEX.md for the full
+cross-reference across every agent in this repo):
+
+  CONTROL     Three separate loops (lead + 2 sub-agents), each with its
+              own max_turns, coordinated through the "Agent" tool.
+  GUARDRAILS / HOOKS  Each sub-agent's own tool list is graded and
+              guardrailed exactly like a single agent's -- a sub-agent
+              is not a loophole around the commit-tier hook.
+  OVERSIGHT   OUT OF THE LOOP for investigator (read-only). ON THE LOOP
+              for comms-draft's draft_email calls in spirit (a human
+              reviews the draft before anything sends) -- though note
+              draft-tier isn't queued by the write-tier sampled-review
+              hook; a human reviews it by the nature of the job, not
+              because a queue enforces it.
+  OBSERVABILITY  Each sub-agent's tool calls get their own trace lines,
+              tagged with this team's name -- see
+              observability/traces/incident-response__*.jsonl after a run.
+  EVALS       evals/cases/incident_response.py
+
 Use this file as the starting point for your own multi-agent team -- or,
 for a blank fill-in-the-blank version, copy
 ``templates/multi_agent_skeleton.py`` instead. To adapt this one:
@@ -45,6 +64,8 @@ from claude_agent_sdk import AgentDefinition
 
 from agents.base import build_agent_options
 from agents.registry import register
+
+NAME = "incident-response"
 
 INVESTIGATOR = AgentDefinition(
     description="Digs into the operational facts behind a supply or production issue.",
@@ -96,9 +117,10 @@ a human decision, not yours.
 )
 
 
-@register("incident-response")
+@register(NAME)
 def build():
     return build_agent_options(
+        name=NAME,
         system_prompt="""\
 You are the lead agent for an incident-response team at Grand Inflation
 Industries. You are given a short description of a problem (e.g. a

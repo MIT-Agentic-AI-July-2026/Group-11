@@ -1,0 +1,9 @@
+{
+  "notes": [
+    {
+      "note": "Tickets mentioning a blower motor running hot should be tagged URGENT-SAFETY, not just PRIORITY -- Lot 4471's thermal cutoff issue (see the Gary Graph) means this pattern is a known fleet-wide risk, not a one-off complaint.",
+      "added_by": "human reviewer (workshop scenario)",
+      "date": "2026-07-01"
+    }
+  ]
+}
