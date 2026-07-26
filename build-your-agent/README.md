@@ -8,12 +8,11 @@ runs it live against our systems so you can see it work.
 
 ## How to use this
 
-1. Open this repository in Claude Code (or Claude Code on the web) with
-   **this folder (`build-your-agent/`) as your working directory** --
-   `cd build-your-agent` first if you're already in a session at the
-   repo root. This matters: the prompt below refers to "CLAUDE.md in
-   this folder," and that only resolves correctly if you're standing in
-   this one, not the repo root.
+1. Open this repository in Claude Code (or Claude Code on the web) --
+   any working directory is fine, including the repo root. You do not
+   need to `cd` into this folder first: the repo root's `CLAUDE.md`
+   recognizes a build-your-agent request on sight and redirects to this
+   folder's files automatically, wherever your session started.
 2. Paste the prompt below, with the blanks filled in for your own team.
 3. Read what comes back. Claude will read your six answers back to you
    first, in plain language, before building anything -- check it got

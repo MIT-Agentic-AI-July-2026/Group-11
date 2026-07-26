@@ -186,14 +186,16 @@ below.
 
 If you want your own agent for your own department and don't want to
 touch any Python, use **[`build-your-agent/`](build-your-agent/)**
-instead of the developer path below. Open this repo in Claude Code with
-that folder as your working directory, paste one prompt with six blanks
-filled in (your department, your agent's goal, what it must never touch,
-your dollar hard limit, who escalations go to, your success metric), and
-Claude builds a real, registered, eval-covered agent from your answers —
-then runs it live and shows you a tool-confirmed report before you've
-written a line of code. See `build-your-agent/README.md` for the exact
-prompt to copy.
+instead of the developer path below. Open this repo in Claude Code --
+any working directory is fine, you don't need to navigate anywhere first
+— and paste one prompt with six blanks filled in (your department, your
+agent's goal, what it must never touch, your dollar hard limit, who
+escalations go to, your success metric). Root `CLAUDE.md` recognizes
+that request on sight and redirects to `build-your-agent/`'s files
+automatically; Claude builds a real, registered, eval-covered agent from
+your answers, then runs it live and shows you a tool-confirmed report
+before you've written a line of code. See `build-your-agent/README.md`
+for the exact prompt to copy.
 
 ## Running an agent from inside Claude Code
 
